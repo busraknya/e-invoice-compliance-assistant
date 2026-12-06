@@ -1,0 +1,29 @@
+server:
+  # Listen only on this computer. Without this line the app accepts requests from the whole Wi-Fi network.
+  # Override with SERVER_ADDRESS (for example 0.0.0.0 inside a container).
+  address: ${SERVER_ADDRESS:127.0.0.1}
+spring:
+  application:
+    name: e-invoice-compliance-assistant
+  config:
+    # Reads secrets from a local .env file (never committed). Optional: CI runs without it.
+    import: optional:file:.env[.properties]
+  profiles:
+    # "gemini" = cloud (default, no local hardware needed), "ollama" = local model on the VM.
+    default: gemini
+  ai:
+    retry:
+      # Spring AI retry (default 10 attempts). Used by the Ollama client.
+      # Gemini errors do not go through it: see app.ai.max-attempts.
+      max-attempts: 2
+    model:
+      # Embeddings come in Stage 2; switch them off for now.
+      embedding: none
+
+app:
+  ai:
+    # Max time for one model call. Measured on 2026-12-06: max 3.3 s for short answers (8 questions).
+    # Revisit in stage 7 with a bigger test set.
+    timeout: ${AI_TIMEOUT:20s}
+    # Retry limit of the Google SDK (its default is 5 attempts with growing waits).
+    max-attempts: 2
