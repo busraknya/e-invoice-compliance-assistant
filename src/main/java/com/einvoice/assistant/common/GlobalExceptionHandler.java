@@ -1,5 +1,7 @@
 package com.einvoice.assistant.common;
 
+import com.einvoice.assistant.document.DuplicateDocumentException;
+import com.einvoice.assistant.document.InvalidDocumentException;
 import com.google.genai.errors.ApiException;
 import com.google.genai.errors.GenAiIOException;
 import java.util.LinkedHashMap;
@@ -42,6 +44,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "Request validation failed.");
         problem.setProperty("errors", errors);
         return handleExceptionInternal(ex, problem, headers, status, request);
+    }
+
+    /**
+     * 400: an upload broke a rule (wrong type, bad language, bad name ...).
+     * The message is safe to show: InvalidDocumentException only carries fixed texts, never user input.
+     * Oversized uploads (413) are already handled by the parent class.
+     */
+    @ExceptionHandler(InvalidDocumentException.class)
+    public ProblemDetail handleInvalidDocument(InvalidDocumentException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    /** 409: the same file is already stored. The client gets the existing id, so it can use that one. */
+    @ExceptionHandler(DuplicateDocumentException.class)
+    public ProblemDetail handleDuplicateDocument(DuplicateDocumentException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        if (ex.existingId() != null) {
+            problem.setProperty("documentId", ex.existingId());
+        }
+        return problem;
     }
 
     /** 503 for model failures, 500 for everything else. */
