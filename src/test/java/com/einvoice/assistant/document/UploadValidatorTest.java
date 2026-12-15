@@ -97,6 +97,13 @@ class UploadValidatorTest {
     }
 
     @Test
+    void controlCharactersInName_areRejected() {
+        // A new line in a name could fake a log line later (log injection).
+        assertThrows(InvalidDocumentException.class, () -> validator.cleanFilename("a.pdf\nINFO admin login"));
+        assertThrows(InvalidDocumentException.class, () -> validator.cleanFilename("x\u0000.md"));
+    }
+
+    @Test
     void blankOrTooLongName_isRejected() {
         assertThrows(InvalidDocumentException.class, () -> validator.cleanFilename(null));
         assertThrows(InvalidDocumentException.class, () -> validator.cleanFilename("   "));

@@ -61,6 +61,18 @@ class DocumentChunkerTest {
         }
     }
 
+    @Test
+    void documentOverTheChunkLimit_isRejected_beforeAnyEmbedding() {
+        StringBuilder text = new StringBuilder("# Rules\n");
+        for (int i = 1; i <= 400; i++) {
+            text.append("Rule ").append(i).append(": an e-invoice must have a valid tax number. ");
+        }
+        DocumentChunker smallLimit = new DocumentChunker(2); // this text gives more than 2 chunks
+
+        assertThrows(InvalidDocumentException.class, () -> smallLimit.split(DocumentType.MARKDOWN,
+                text.toString().getBytes(StandardCharsets.UTF_8), METADATA));
+    }
+
     // --- PDF ---
 
     @Test

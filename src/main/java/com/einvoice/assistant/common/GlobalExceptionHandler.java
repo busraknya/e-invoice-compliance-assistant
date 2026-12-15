@@ -70,7 +70,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleOther(Exception ex) {
         if (isModelError(ex)) {
-            log.warn("Chat model call failed: {}", rootCause(ex).toString());
+            log.warn("AI model call failed (chat or embedding): {}", rootCause(ex).toString());
             return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
                     "The AI model is not available right now. Please try again later.");
         }

@@ -72,7 +72,8 @@ public class UploadValidator {
 
     /**
      * Keep only the last part of the name: "C:\fakepath\guide.pdf" -> "guide.pdf",
-     * "../../x.md" -> "x.md". Reject null or blank results, and names longer than 255 characters.
+     * "../../x.md" -> "x.md". Reject null or blank results, names longer than 255 characters
+     * and names with control characters.
      * We never use this name as a file path; we only store it as text.
      */
     public String cleanFilename(String originalFilename) {
@@ -86,6 +87,10 @@ public class UploadValidator {
         }
         if (name.length() > MAX_FILENAME_LENGTH) {
             throw new InvalidDocumentException("The file name is too long (max 255 characters).");
+        }
+        // Control characters (new line, zero byte ...) have no place in a name and could fake log lines.
+        if (name.chars().anyMatch(Character::isISOControl)) {
+            throw new InvalidDocumentException("The file name contains invalid characters.");
         }
         return name;
     }

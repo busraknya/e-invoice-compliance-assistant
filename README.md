@@ -37,10 +37,38 @@ curl -X POST localhost:8080/api/chat \
   -d '{"question":"What is an e-invoice?"}'
 ```
 
+Upload a document (PDF or Markdown, `language` is `tr` or `en`):
+
+```bash
+curl -X POST localhost:8080/api/documents \
+  -F "file=@notes.md" \
+  -F "language=en"
+```
+
+| Answer | When |
+|---|---|
+| 201 | The document is stored. You get its id and the number of chunks. |
+| 400 | Wrong file type, broken file, no text, bad language, or more than 500 chunks |
+| 409 | The same file was uploaded before. You get the id of the stored document. |
+| 413 | The file is larger than 10 MB |
+| 503 | The AI model (for example the embedding quota) is not available |
+
+## Known limitations
+
+- **No login and no rate limit.** The app listens only on `127.0.0.1`. Do not open it to a network.
+- **Free Gemini quota.** In our test, a 25-page PDF (about 100 chunks) hit the free quota (`429`)
+  and the upload failed safely (nothing was stored). For now, upload small documents.
+  Sending embeddings in small, slower batches is the next step.
+- **Large PDFs.** A document can have at most 500 chunks (about 125 pages). The limit is checked
+  after the PDF is read, so a very large PDF still costs a few seconds.
+- **Scanned PDFs** (images, no text layer) are rejected. There is no OCR.
+- **Ollama profile:** the chat model runs on Ollama, but embeddings still use Gemini
+  (internet and a Gemini key are needed).
+
 ## Roadmap
 
 - [x] 1. Skeleton: Spring Boot, Docker Compose, model connection, `/chat` endpoint, error handling
-- [ ] 2. Document upload: PDF/Markdown, chunking, embeddings, pgvector
+- [x] 2. Document upload: PDF/Markdown, chunking, embeddings, pgvector
 - [ ] 3. RAG: find related chunks, answer with sources, "I don't know"
 - [ ] 4. Guardrails: masking, off-topic questions, prompt injection
 - [ ] 5. Tool use: `validate_invoice` for UBL XML (safe XML parsing)
