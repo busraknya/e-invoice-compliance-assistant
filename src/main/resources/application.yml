@@ -9,16 +9,47 @@ spring:
     # Reads secrets from a local .env file (never committed). Optional: CI runs without it.
     import: optional:file:.env[.properties]
   profiles:
-    # "gemini" = cloud (default, no local hardware needed), "ollama" = local model on the VM.
+    # "gemini" = cloud chat model (default), "ollama" = local chat model on the VM.
     default: gemini
+  datasource:
+    # PostgreSQL + pgvector from docker-compose.yml (bound to 127.0.0.1 only).
+    url: jdbc:postgresql://localhost:5432/${POSTGRES_DB}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  # Flyway runs src/main/resources/db/migration/*.sql at startup (default settings).
+  servlet:
+    multipart:
+      # Upload limit. 10 MB is a starting value: check it against the real document sizes.
+      max-file-size: 10MB
+      max-request-size: 10MB
+      # Default 0B writes every upload to a temp file on disk; keep uploads in memory instead.
+      file-size-threshold: 10MB
   ai:
     retry:
       # Spring AI retry (default 10 attempts). Used by the Ollama client.
       # Gemini errors do not go through it: see app.ai.max-attempts.
       max-attempts: 2
     model:
-      # Embeddings come in Stage 2; switch them off for now.
-      embedding: none
+      # Embeddings always use Gemini, in every profile. Changing the embedding model
+      # means re-indexing all documents. This value also switches off Ollama embeddings.
+      embedding: google-genai
+    google:
+      genai:
+        # Used by both chat (gemini profile) and embeddings (all profiles).
+        api-key: ${GEMINI_API_KEY:}
+        embedding:
+          text:
+            model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-2}
+            dimensions: ${app.ai.embedding-dimensions}
+    vectorstore:
+      pgvector:
+        # The table and index come from our Flyway migration, not from Spring AI.
+        initialize-schema: false
+        # Fail at startup if the table does not match (for example wrong vector size).
+        schema-validation: true
+        dimensions: ${app.ai.embedding-dimensions}
+        index-type: hnsw
+        distance-type: cosine-distance
 
 app:
   ai:
@@ -27,3 +58,6 @@ app:
     timeout: ${AI_TIMEOUT:20s}
     # Retry limit of the Google SDK (its default is 5 attempts with growing waits).
     max-attempts: 2
+    # Must match vector(768) in db/migration/V1__create_vector_store.sql.
+    # 768 instead of the default 3072: pgvector HNSW index supports at most 2000 dimensions.
+    embedding-dimensions: 768
