@@ -61,3 +61,8 @@ app:
     # Must match vector(768) in db/migration/V1__create_vector_store.sql.
     # 768 instead of the default 3072: pgvector HNSW index supports at most 2000 dimensions.
     embedding-dimensions: 768
+  ingestion:
+    # Chunks per embedding call, and the wait between two calls (free Gemini quota).
+    # Start values only: they will be chosen by measurement in stage 3.
+    batch-size: ${INGESTION_BATCH_SIZE:20}
+    pause: ${INGESTION_PAUSE:1s}
