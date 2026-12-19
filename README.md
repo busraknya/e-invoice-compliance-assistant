@@ -60,6 +60,9 @@ curl -X POST localhost:8080/api/documents \
   The app sends 10 chunks, then waits 20 seconds (change it with `INGESTION_BATCH_SIZE` and
   `INGESTION_PAUSE`). In our test, a 25-page PDF (100 chunks) took about 3 minutes (197 s).
   A document at the 500-chunk limit can take about 13 minutes. The request waits until the end.
+- **One upload at a time.** Each upload waits between its own batches, but two uploads at the same
+  time share one quota and can still get `429`. Upload documents one after another, with about
+  one minute between them.
 - **Large PDFs.** A document can have at most 500 chunks (about 125 pages). The limit is checked
   after the PDF is read, so a very large PDF still costs a few seconds.
 - **Scanned PDFs** (images, no text layer) are rejected. There is no OCR.
