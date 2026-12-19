@@ -62,7 +62,9 @@ app:
     # 768 instead of the default 3072: pgvector HNSW index supports at most 2000 dimensions.
     embedding-dimensions: 768
   ingestion:
-    # Chunks per embedding call, and the wait between two calls (free Gemini quota).
-    # Start values only: they will be chosen by measurement in stage 3.
-    batch-size: ${INGESTION_BATCH_SIZE:20}
-    pause: ${INGESTION_PAUSE:1s}
+    # Chunks per embedding call, and the wait between two calls.
+    # Free Gemini limit: 30,000 embedding tokens per minute (from the 429 error, 2026-12-18).
+    # 10 chunks x ~800 tokens every 20 s = ~24,000 tokens per minute (20% margin).
+    # Measured: 20 chunks / 1 s -> 429; 10 chunks / 20 s -> 25-page PDF (100 chunks) in 197 s.
+    batch-size: ${INGESTION_BATCH_SIZE:10}
+    pause: ${INGESTION_PAUSE:20s}
