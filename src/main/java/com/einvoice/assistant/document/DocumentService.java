@@ -25,13 +25,16 @@ public class DocumentService {
     private final DocumentChunker chunker;
     private final DocumentRepository repository;
     private final VectorStore vectorStore;
+    private final IngestionProperties ingestion;
 
     public DocumentService(UploadValidator validator, DocumentChunker chunker,
-                           DocumentRepository repository, VectorStore vectorStore) {
+                           DocumentRepository repository, VectorStore vectorStore,
+                           IngestionProperties ingestion) {
         this.validator = validator;
         this.chunker = chunker;
         this.repository = repository;
         this.vectorStore = vectorStore;
+        this.ingestion = ingestion;
     }
 
     public DocumentResponse ingest(String originalFilename, byte[] content, String language) {
@@ -62,13 +65,34 @@ public class DocumentService {
         }
 
         // 5. Embed + store chunks (network). On failure, undo step 4 and any chunks already stored.
+        //    Sent in batches with a pause between them, to stay under the free Gemini quota.
         try {
-            vectorStore.add(chunks);
+            int batchSize = ingestion.batchSize();
+            for (int from = 0; from < chunks.size(); from += batchSize) {
+                int to = Math.min(from + batchSize, chunks.size());
+                vectorStore.add(chunks.subList(from, to));
+
+                boolean lastBatch = (to == chunks.size());
+                if (!lastBatch) {
+                    pauseBetweenBatches();
+                }
+            }
         } catch (RuntimeException e) {
             compensate(id, e);
             throw e;
         }
         return new DocumentResponse(id, filename, lang, chunks.size());
+    }
+
+    private void pauseBetweenBatches() {
+        try {
+            Thread.sleep(ingestion.pause());
+        } catch (InterruptedException e) {
+            // Someone asked this thread to stop (for example, the app is shutting down).
+            // Keep that signal for the code above us, and stop the upload: the caller undoes it.
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Upload was interrupted", e);
+        }
     }
 
     private void compensate(UUID id, RuntimeException cause) {
