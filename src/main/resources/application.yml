@@ -68,3 +68,10 @@ app:
     # Measured: 20 chunks / 1 s -> 429; 10 chunks / 20 s -> 25-page PDF (100 chunks) in 197 s.
     batch-size: ${INGESTION_BATCH_SIZE:10}
     pause: ${INGESTION_PAUSE:20s}
+  rag:
+    # Chosen from a demo with 8 questions on 2026-12-19 (re-measure in stage 7 with 20-30 questions).
+    # top-k 6: in one question the right chunks were at places 2, 5 and 6.
+    top-k: ${RAG_TOP_K:6}
+    # Best score per question: answerable 0.68-0.72, off-topic 0.50, related but missing 0.61-0.70.
+    # 0.60 drops only clearly off-topic questions; the model must say "I don't know" for the rest.
+    similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.60}
