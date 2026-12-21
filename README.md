@@ -29,15 +29,7 @@ docker compose up -d        # start PostgreSQL
 ./mvnw spring-boot:run      # start the app (Gemini profile)
 ```
 
-Test it:
-
-```bash
-curl -X POST localhost:8080/api/chat \
-  -H "Content-Type: application/json" \
-  -d '{"question":"What is an e-invoice?"}'
-```
-
-Upload a document (PDF or Markdown, `language` is `tr` or `en`):
+First upload a document (PDF or Markdown, `language` is `tr` or `en`):
 
 ```bash
 curl -X POST localhost:8080/api/documents \
@@ -52,6 +44,48 @@ curl -X POST localhost:8080/api/documents \
 | 409 | The same file was uploaded before. You get the id of the stored document. |
 | 413 | The file is larger than 10 MB |
 | 503 | The AI model (for example the embedding quota) is not available |
+
+Then ask a question:
+
+```bash
+curl -X POST localhost:8080/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question":"What is an e-invoice?"}'
+```
+
+The answer has this shape (example values):
+
+```json
+{
+  "answer": "An e-invoice is ... [1]. It is sent through ... [2].",
+  "model": "gemini-3.5-flash-lite",
+  "durationMs": 1850,
+  "sources": [
+    {"number": 1, "filename": "e-fatura-guide.pdf", "page": 4, "score": 0.71},
+    {"number": 2, "filename": "notes.md", "page": null, "score": 0.65}
+  ]
+}
+```
+
+- `[1]` in the answer is `sources[0]`, `[2]` is `sources[1]`, and so on.
+- `page` is `null` for Markdown files.
+- `score` is the cosine similarity between the question and the chunk (higher is closer).
+
+How it works:
+
+1. The app finds the 6 chunks that are closest to the question (similarity at least 0.60).
+   Change this with `RAG_TOP_K` and `RAG_SIMILARITY_THRESHOLD`.
+2. If no chunk is close enough, the model is **not** called. The answer is a fixed
+   "not found" sentence, `model` is `null` and `sources` is empty.
+3. Otherwise the model gets the chunks and the question. It must answer only from the chunks
+   and cite them. If they do not have the answer, it uses the same "not found" sentence,
+   and `sources` is empty.
+
+| Answer | When |
+|---|---|
+| 200 | You get an answer (or the "not found" sentence) |
+| 400 | The question is empty or longer than 2000 characters |
+| 503 | The AI model is not available (quota, timeout) |
 
 ## Known limitations
 
@@ -68,12 +102,20 @@ curl -X POST localhost:8080/api/documents \
 - **Scanned PDFs** (images, no text layer) are rejected. There is no OCR.
 - **Ollama profile:** the chat model runs on Ollama, but embeddings still use Gemini
   (internet and a Gemini key are needed).
+- **Answers are not always complete.** With 8 test questions and `gemini-3.5-flash-lite`,
+  5 answers were correct. The model sometimes says "not found" when the documents have the
+  answer. `gemini-3.5-flash` gave better answers but took 14–21 seconds. A bigger test comes
+  in stage 7.
+- **Citations are not checked.** The app does not check that every `[n]` in the answer
+  matches a real source.
+- **No masking yet.** Questions go to the model as they are. Do not write real personal data
+  (tax number, national ID, IBAN, e-mail). Masking comes in stage 4.
 
 ## Roadmap
 
 - [x] 1. Skeleton: Spring Boot, Docker Compose, model connection, `/chat` endpoint, error handling
 - [x] 2. Document upload: PDF/Markdown, chunking, embeddings, pgvector
-- [ ] 3. RAG: find related chunks, answer with sources, "I don't know"
+- [x] 3. RAG: find related chunks, answer with sources, "I don't know"
 - [ ] 4. Guardrails: masking, off-topic questions, prompt injection
 - [ ] 5. Tool use: `validate_invoice` for UBL XML (safe XML parsing)
 - [ ] 6. MCP server: `search_docs` and `validate_invoice`

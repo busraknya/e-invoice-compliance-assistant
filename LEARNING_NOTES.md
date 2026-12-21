@@ -15,3 +15,10 @@ Short notes about what I learned in each stage of this project.
 - **No long transactions around a model call.** The embedding call is slow, so it does not run inside a database transaction. If it fails, the code deletes the saved document row by hand (compensation). A real `429` from Gemini showed that this works: nothing stayed in the database.
 - **Chunking has a cost.** I split text into 800-token chunks with 100 tokens of overlap. A 1500-page PDF became about 6000 chunks and took about 5 s to read, so I added a limit of 500 chunks.
 - **Small inputs can be dangerous too.** A file name with control characters could write fake lines into the log (log injection). I wrote a failing test first, then fixed it.
+
+## Stage 3 – RAG with sources (2026-12-21)
+
+- **"I don't know" has two layers.** First, a similarity threshold (0.60): if no chunk is close enough, the model is not called at all. This is cheaper and the model has no chance to make things up. Second, the system prompt gives the model one exact "not found" sentence. When the model uses it, the app returns an empty source list.
+- **Too strict is also a failure.** My first prompt was very strict ("only this sentence and nothing else"). The model then refused 3 of 4 questions that the documents could answer. Broad rules like "never" are often applied too widely. I changed one thing at a time and measured each change with the same 8 questions.
+- **Model choice is a trade-off.** `gemini-3.5-flash` gave better answers than `flash-lite`, but it took 14–21 s and half of the questions hit our 20 s timeout. I kept `flash-lite` and moved the decision to stage 7, where a bigger test set will give better numbers.
+- **Mock less, test more.** My first service test mocked the whole `ChatClient` call chain, so it broke when the call order changed. Now the test uses the real `ChatClient` with a fake `ChatModel`. It checks the exact prompt that goes to the model.
