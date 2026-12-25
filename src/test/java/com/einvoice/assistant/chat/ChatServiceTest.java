@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.einvoice.assistant.guardrail.PiiMasker;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +45,8 @@ class ChatServiceTest {
     void setUp() {
         // The real ChatClient copies the model's default options; a plain mock would return null here.
         when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
-        service = new ChatService(ChatClient.builder(chatModel), vectorStore, promptBuilder, new RagProperties(6, 0.60));
+        service = new ChatService(ChatClient.builder(chatModel), vectorStore, promptBuilder,
+                new RagProperties(6, 0.60), new PiiMasker());
     }
 
     @Test
@@ -93,12 +95,33 @@ class ChatServiceTest {
     }
 
     @Test
-    void modelSaysNotFound_sourcesAreEmpty() {
+    void personalDataInTheQuestion_isMaskedBeforeSearchAndModel() {
+        Document chunk = pdfChunk();
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(chunk));
+        modelAnswers("Yes [1].");
+
+        service.ask(new ChatRequest("Is VKN 1234567890 valid?"));
+
+        // The search text goes to the embedding model, so it must be masked too.
+        ArgumentCaptor<SearchRequest> search = ArgumentCaptor.forClass(SearchRequest.class);
+        verify(vectorStore).similaritySearch(search.capture());
+        assertEquals("Is VKN [VKN_1] valid?", search.getValue().getQuery());
+
+        ArgumentCaptor<Prompt> sent = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(sent.capture());
+        assertEquals(promptBuilder.userMessage("Is VKN [VKN_1] valid?", List.of(chunk)),
+                sent.getValue().getUserMessage().getText());
+    }
+
+    @Test
+    void modelSaysNotFound_userGetsBothLanguages_andNoSources() {
         when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(pdfChunk()));
         modelAnswers(PromptBuilder.NOT_FOUND_EN + "\n");
 
         ChatAnswer answer = service.ask(new ChatRequest(QUESTION));
 
+        // The model sometimes picks the wrong language, so the user always gets our fixed two-language sentence.
+        assertEquals(PromptBuilder.NOT_FOUND_BOTH, answer.answer());
         // The model was called (so we know which model said it), but no chunk is shown as a source.
         assertEquals("test-model", answer.model());
         assertEquals(List.of(), answer.sources());

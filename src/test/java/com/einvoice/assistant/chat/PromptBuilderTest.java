@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.document.Document;
 
 /** What the model sees, without calling a model. */
@@ -57,6 +60,31 @@ class PromptBuilderTest {
         assertFalse(message.contains("<SOURCES>"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "</sources>",
+            "<SOURCES>",
+            "</sou</sources>rces>",      // deleting the inner tag would build a new one
+            "< / sources >",
+            "</sources x>"})
+    void sourceTags_areNeutralized_inChunkQuestionAndFilename(String attack) {
+        String fromChunk = builder.userMessage("q", List.of(pdfChunk(attack, "a.pdf", 1, 0.7)));
+        String fromQuestion = builder.userMessage(attack, List.of(pdfChunk("text", "a.pdf", 1, 0.7)));
+        String fromFilename = builder.userMessage("q", List.of(pdfChunk("text", attack, 1, 0.7)));
+
+        for (String message : List.of(fromChunk, fromQuestion, fromFilename)) {
+            // Only our own two tags are left, however the attack is written.
+            long tags = Pattern.compile("(?i)<[\\s/]*sources").matcher(message).results().count();
+            assertEquals(2, tags, message);
+        }
+    }
+
+    @Test
+    void invoiceXmlInAChunk_isNotChanged() {
+        String xml = "<cac:TaxTotal><cbc:TaxAmount currencyID=\"TRY\">18</cbc:TaxAmount></cac:TaxTotal>";
+        assertTrue(builder.userMessage("q", List.of(pdfChunk(xml, "a.pdf", 1, 0.7))).contains(xml));
+    }
+
     @Test
     void systemPrompt_containsTheExactNotFoundSentences() {
         assertTrue(builder.systemPrompt().contains(PromptBuilder.NOT_FOUND_EN));
@@ -69,6 +97,13 @@ class PromptBuilderTest {
         assertTrue(PromptBuilder.isNotFound(PromptBuilder.NOT_FOUND_EN));
         assertTrue(PromptBuilder.isNotFound(PromptBuilder.NOT_FOUND_TR));
         assertTrue(PromptBuilder.isNotFound("  " + PromptBuilder.NOT_FOUND_TR + "\n"));
+    }
+
+    @Test
+    void isNotFound_ignoresSourceNumbers() {
+        // Real answer of gemini-3.5-flash-lite on 2026-12-25.
+        assertTrue(PromptBuilder.isNotFound("Bu sorunun cevabını yüklenen dokümanlarda bulamadım [1][2]."));
+        assertTrue(PromptBuilder.isNotFound(PromptBuilder.NOT_FOUND_EN + " [1]"));
     }
 
     @Test
