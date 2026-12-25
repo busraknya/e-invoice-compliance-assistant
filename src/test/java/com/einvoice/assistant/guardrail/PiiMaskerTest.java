@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** All values are synthetic examples, not real people or companies. */
@@ -74,12 +75,34 @@ class PiiMaskerTest {
         assertEquals("[VKN_1]", masker.mask("9205121120"));
     }
 
+    // Numbers written in groups: only after a context word (VKN, TCKN, vergi no, kimlik)
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "VKN 123 456 78 90 dogru mu?            | VKN [VKN_1] dogru mu?",
+            "vkn: 123-456-78-90                     | vkn: [VKN_1]",
+            "Vergi numarası 123 456 78 90           | Vergi numarası [VKN_1]",
+            "VERGİ NO 123 456 78 90                 | VERGİ NO [VKN_1]",
+            "TCKN 100 000 001 46 olan alici         | TCKN [TCKN_1] olan alici",
+            "T.C. kimlik no: 100 000 001 46         | T.C. kimlik no: [TCKN_1]",
+            "VKN 100 000 001 46                     | VKN [TCKN_1]"})   // wrong label, still masked
+    void groupedNumber_afterAContextWord_isMasked(String text, String expected) {
+        assertEquals(expected, masker.mask(text));
+    }
+
+    @Test
+    void sameNumberWithAndWithoutSpaces_keepsItsNumber() {
+        assertEquals("VKN [VKN_1], yani [VKN_1]", masker.mask("VKN 123 456 78 90, yani 1234567890"));
+    }
+
     // Must not change: useful numbers in e-invoice questions
 
     @ParameterizedTest
     @ValueSource(strings = {
             "Fatura no GIB2009000000011 dogru mu?",
             "KDV istisna kodu 301 nedir?",
+            "Kodlar 301 302 2026 mi?",
+            "Vergi kodlari 301 302 2026 mi?",
             "Fatura tarihi 2026-12-25, tutar 1.250,00 TL",
             "ETTN f47ac10b-58cc-4372-a567-0e02b2c3d479"})
     void otherNumbers_areNotChanged(String text) {
