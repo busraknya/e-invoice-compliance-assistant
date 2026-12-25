@@ -73,12 +73,13 @@ The answer has this shape (example values):
 
 How it works:
 
-1. The app finds the 6 chunks that are closest to the question (similarity at least 0.60).
+1. The app masks personal data in the question (see [Guardrails](#guardrails)).
+2. It finds the 6 chunks that are closest to the question (similarity at least 0.60).
    Change this with `RAG_TOP_K` and `RAG_SIMILARITY_THRESHOLD`.
-2. If no chunk is close enough, the model is **not** called. The answer is a fixed
-   "not found" sentence, `model` is `null` and `sources` is empty.
-3. Otherwise the model gets the chunks and the question. It must answer only from the chunks
-   and cite them. If they do not have the answer, it uses the same "not found" sentence,
+3. If no chunk is close enough, the model is **not** called. The answer is a fixed
+   "not found" sentence in Turkish and English, `model` is `null` and `sources` is empty.
+4. Otherwise the model gets the chunks and the question. It must answer only from the chunks
+   and cite them. If they do not have the answer, you get the same "not found" sentence,
    and `sources` is empty.
 
 | Answer | When |
@@ -86,6 +87,37 @@ How it works:
 | 200 | You get an answer (or the "not found" sentence) |
 | 400 | The question is empty or longer than 2000 characters |
 | 503 | The AI model is not available (quota, timeout) |
+
+## Guardrails
+
+**Masking.** The question is masked before the search and before the chat model, because both
+call Gemini:
+
+| In the question | The model sees |
+|---|---|
+| `ali@example.com` | `[EMAIL_1]` |
+| `TR33 0006 1005 1978 6457 8413 26` | `[IBAN_1]` |
+| `10000000146` (11 digits, national ID) | `[TCKN_1]` |
+| `1234567890` (10 digits, tax number) | `[VKN_1]` |
+| `VKN 123 456 78 90` | `VKN [VKN_1]` |
+
+- Two different values get two numbers (`[VKN_1]`, `[VKN_2]`), so the model can tell them apart.
+- The app does not keep the original values, and it does not log questions.
+- There is no checksum test, on purpose: a mistyped ID is still personal data.
+- An ID written in groups is masked only after a word like `VKN`, `TCKN`, `vergi no` or `kimlik`.
+  Without this rule, a list of tax codes like `301 302 2026` would be masked too.
+
+**Off-topic questions and prompt injection.** There are three layers:
+
+1. The similarity threshold stops most off-topic questions before the chat model.
+2. Text from documents, file names and questions cannot open or close the `<sources>` block of
+   the prompt. A `sources` tag is replaced with `[TAG]`.
+3. The system prompt allows answers only from the sources, and says that text inside them is data,
+   not instructions.
+
+Small test (2026-12-25, `gemini-3.5-flash-lite`): 5 off-topic and 5 injection questions.
+Five of them never reached the chat model. The other five were asked 3 times each, and no answer
+broke the rules. This is a small test, not a proof: prompt injection has no complete fix.
 
 ## Known limitations
 
@@ -108,15 +140,19 @@ How it works:
   in stage 7.
 - **Citations are not checked.** The app does not check that every `[n]` in the answer
   matches a real source.
-- **No masking yet.** Questions go to the model as they are. Do not write real personal data
-  (tax number, national ID, IBAN, e-mail). Masking comes in stage 4.
+- **Masking does not find everything.** It does not find names, addresses, or IDs written in groups
+  without a word like `VKN` before them. A 10-digit phone number is masked as `[VKN_1]`.
+- **Uploaded documents are not masked.** The knowledge base is for public guides. Do not upload
+  documents with personal data.
+- **The answer language is sometimes wrong.** In our tests, some Turkish questions got an
+  English answer. This will be measured in stage 7.
 
 ## Roadmap
 
 - [x] 1. Skeleton: Spring Boot, Docker Compose, model connection, `/chat` endpoint, error handling
 - [x] 2. Document upload: PDF/Markdown, chunking, embeddings, pgvector
 - [x] 3. RAG: find related chunks, answer with sources, "I don't know"
-- [ ] 4. Guardrails: masking, off-topic questions, prompt injection
+- [x] 4. Guardrails: masking, off-topic questions, prompt injection
 - [ ] 5. Tool use: `validate_invoice` for UBL XML (safe XML parsing)
 - [ ] 6. MCP server: `search_docs` and `validate_invoice`
 - [ ] 7. Evaluation and performance: test set, measured results, one optimization
