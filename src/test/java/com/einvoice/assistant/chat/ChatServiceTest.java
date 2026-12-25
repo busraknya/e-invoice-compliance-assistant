@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.einvoice.assistant.guardrail.PiiMasker;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +45,8 @@ class ChatServiceTest {
     void setUp() {
         // The real ChatClient copies the model's default options; a plain mock would return null here.
         when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
-        service = new ChatService(ChatClient.builder(chatModel), vectorStore, promptBuilder, new RagProperties(6, 0.60));
+        service = new ChatService(ChatClient.builder(chatModel), vectorStore, promptBuilder,
+                new RagProperties(6, 0.60), new PiiMasker());
     }
 
     @Test
@@ -90,6 +92,25 @@ class ChatServiceTest {
         assertEquals("301 means export [1].", answer.answer());
         assertEquals("test-model", answer.model());
         assertEquals(List.of(new Source(1, "codes.pdf", 10, 0.71)), answer.sources());
+    }
+
+    @Test
+    void personalDataInTheQuestion_isMaskedBeforeSearchAndModel() {
+        Document chunk = pdfChunk();
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(chunk));
+        modelAnswers("Yes [1].");
+
+        service.ask(new ChatRequest("Is VKN 1234567890 valid?"));
+
+        // The search text goes to the embedding model, so it must be masked too.
+        ArgumentCaptor<SearchRequest> search = ArgumentCaptor.forClass(SearchRequest.class);
+        verify(vectorStore).similaritySearch(search.capture());
+        assertEquals("Is VKN [VKN_1] valid?", search.getValue().getQuery());
+
+        ArgumentCaptor<Prompt> sent = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(sent.capture());
+        assertEquals(promptBuilder.userMessage("Is VKN [VKN_1] valid?", List.of(chunk)),
+                sent.getValue().getUserMessage().getText());
     }
 
     @Test
