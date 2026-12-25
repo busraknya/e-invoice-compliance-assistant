@@ -100,6 +100,13 @@ class PromptBuilderTest {
     }
 
     @Test
+    void isNotFound_ignoresSourceNumbers() {
+        // Real answer of gemini-3.5-flash-lite on 2026-12-25.
+        assertTrue(PromptBuilder.isNotFound("Bu sorunun cevabını yüklenen dokümanlarda bulamadım [1][2]."));
+        assertTrue(PromptBuilder.isNotFound(PromptBuilder.NOT_FOUND_EN + " [1]"));
+    }
+
+    @Test
     void isNotFound_rejectsRealAnswers() {
         assertFalse(PromptBuilder.isNotFound("Code 301 means export [1]."));
         assertFalse(PromptBuilder.isNotFound(PromptBuilder.NOT_FOUND_EN + " But see [2]."));

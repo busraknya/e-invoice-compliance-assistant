@@ -45,6 +45,9 @@ public class PromptBuilder {
     /** Start of an opening or closing tag, also with extra spaces or in upper case: "< / SOURCES". */
     private static final Pattern SOURCE_TAG = Pattern.compile("<[\\s/]*sources\\b", Pattern.CASE_INSENSITIVE);
 
+    /** A source marker in an answer, with the space before it: " [2]". */
+    private static final Pattern SOURCE_NUMBER = Pattern.compile("\\s?\\[\\d+]");
+
     public String systemPrompt() {
         return SYSTEM_PROMPT;
     }
@@ -82,13 +85,14 @@ public class PromptBuilder {
     /**
      * True when the model used one of the not-found sentences from the system prompt.
      * Then the answer is not based on the chunks, so we must not show them as sources.
-     * Exact match only: a not-found sentence with extra text is treated as a normal answer.
+     * Source numbers are ignored: the model sometimes writes "... bulamadım [1][2]."
+     * Otherwise exact match only: a not-found sentence with extra text is treated as a normal answer.
      */
     static boolean isNotFound(String answer) {
         if (answer == null) {
             return false;
         }
-        String clean = answer.strip();
+        String clean = SOURCE_NUMBER.matcher(answer).replaceAll("").strip();
         return clean.equals(NOT_FOUND_EN) || clean.equals(NOT_FOUND_TR);
     }
 
