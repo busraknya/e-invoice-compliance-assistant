@@ -16,7 +16,7 @@ public class PromptBuilder {
     static final String NOT_FOUND_EN = "I could not find the answer in the uploaded documents.";
     static final String NOT_FOUND_TR = "Bu sorunun cevabını yüklenen dokümanlarda bulamadım.";
 
-    /** Returned without calling the model when no chunk passes the threshold (question language unknown). */
+    /** What the user gets for every not-found case, with or without a model call: we do not detect the language. */
     static final String NOT_FOUND_BOTH = NOT_FOUND_TR + " / " + NOT_FOUND_EN;
 
     // v2 (2026-12-20): based on the Anthropic and Google grounding guides. v1 said "exactly this sentence

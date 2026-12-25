@@ -114,12 +114,14 @@ class ChatServiceTest {
     }
 
     @Test
-    void modelSaysNotFound_sourcesAreEmpty() {
+    void modelSaysNotFound_userGetsBothLanguages_andNoSources() {
         when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(pdfChunk()));
         modelAnswers(PromptBuilder.NOT_FOUND_EN + "\n");
 
         ChatAnswer answer = service.ask(new ChatRequest(QUESTION));
 
+        // The model sometimes picks the wrong language, so the user always gets our fixed two-language sentence.
+        assertEquals(PromptBuilder.NOT_FOUND_BOTH, answer.answer());
         // The model was called (so we know which model said it), but no chunk is shown as a source.
         assertEquals("test-model", answer.model());
         assertEquals(List.of(), answer.sources());

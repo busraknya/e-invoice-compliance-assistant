@@ -58,9 +58,11 @@ public class ChatService {
 
         String answer = response.getResult().getOutput().getText();
         String model = response.getMetadata().getModel();
-        // 4. A not-found answer did not use the chunks: show no sources.
-        List<Source> sources = PromptBuilder.isNotFound(answer) ? List.of() : promptBuilder.sources(chunks);
-        return new ChatAnswer(answer, model, elapsedMs(start), sources);
+        // 4. A not-found answer did not use the chunks: no sources, and our fixed sentence in both languages.
+        if (PromptBuilder.isNotFound(answer)) {
+            return new ChatAnswer(PromptBuilder.NOT_FOUND_BOTH, model, elapsedMs(start), List.of());
+        }
+        return new ChatAnswer(answer, model, elapsedMs(start), promptBuilder.sources(chunks));
     }
 
     private static long elapsedMs(long start) {
