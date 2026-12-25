@@ -2,6 +2,7 @@ package com.einvoice.assistant.chat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.springframework.ai.document.Document;
 import org.springframework.stereotype.Component;
 
@@ -41,6 +42,9 @@ public class PromptBuilder {
             7. Be short. Use a list when the answer has several items.
             """.formatted(NOT_FOUND_EN, NOT_FOUND_TR);
 
+    /** Start of an opening or closing tag, also with extra spaces or in upper case: "< / SOURCES". */
+    private static final Pattern SOURCE_TAG = Pattern.compile("<[\\s/]*sources\\b", Pattern.CASE_INSENSITIVE);
+
     public String systemPrompt() {
         return SYSTEM_PROMPT;
     }
@@ -54,14 +58,14 @@ public class PromptBuilder {
         StringBuilder sb = new StringBuilder("<sources>\n");
         for (int i = 0; i < chunks.size(); i++) {
             Document chunk = chunks.get(i);
-            sb.append('[').append(i + 1).append("] ").append(filename(chunk));
+            sb.append('[').append(i + 1).append("] ").append(neutralizeSourceTags(filename(chunk)));
             Integer page = page(chunk);
             if (page != null) {
                 sb.append(", page ").append(page);
             }
-            sb.append('\n').append(withoutSourceTags(chunk.getText())).append("\n\n");
+            sb.append('\n').append(neutralizeSourceTags(chunk.getText())).append("\n\n");
         }
-        return sb.append("</sources>\n\nQuestion: ").append(question).toString();
+        return sb.append("</sources>\n\nQuestion: ").append(neutralizeSourceTags(question)).toString();
     }
 
     /** Same order and numbers as in {@link #userMessage}, so [n] in the answer matches sources[n-1]. */
@@ -98,8 +102,11 @@ public class PromptBuilder {
         return chunk.getMetadata().get("page_number") instanceof Number n ? n.intValue() : null;
     }
 
-    /** A document must not be able to close our <sources> block and write "outside" it. */
-    private static String withoutSourceTags(String text) {
-        return text.replaceAll("(?i)</?sources>", "");
+    /**
+     * Text we did not write must not be able to open or close our <sources> block.
+     * Replace, never delete: deleting the inner tag of "</sou</sources>rces>" would build a new "</sources>".
+     */
+    private static String neutralizeSourceTags(String text) {
+        return SOURCE_TAG.matcher(text).replaceAll("[TAG]");
     }
 }
